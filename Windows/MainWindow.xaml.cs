@@ -244,10 +244,19 @@ public sealed partial class MainWindow : Window {
             if(File.Exists(side)){text=await File.ReadAllTextAsync(side);from="LRC";}
             if(v!=revision)return;
             if(string.IsNullOrWhiteSpace(text))EmptyLyrics();else Render(text,from);
-            if(test!=null){
+            if(test!=null && t.Title=="01"){
                 try { await CheckLayout(); } catch(Exception ex) { Debug.WriteLine(ex); }
                 if(order.Count!=2||queue.Items.Count!=2||lines.Count!=2||lines[1].At!=.5||!lines[0].Text.Contains("हिंदी")||t.Hz!=8000)throw new Exception($"Check failed {order.Count} {lines.Count} {t.Hz}");
-                File.WriteAllText(Path.Combine(test,"passed.txt"),"Two WAV items queued, 8 kHz metadata, Hindi LRC and 500 ms timestamp verified.");
+                engine.Play();
+                double maxPosition=0;
+                for(int attempt=0;attempt<40;attempt++){
+                    await Task.Delay(100);
+                    maxPosition=Math.Max(maxPosition,engine.PlaybackSession.Position.TotalSeconds);
+                    if(queue.CurrentItemIndex==1 && maxPosition>0)break;
+                }
+                var report=$"Two WAV items queued, 8 kHz metadata, Hindi LRC and 500 ms timestamp verified. Playback: {engine.PlaybackSession.PlaybackState}, position={maxPosition}, item={queue.CurrentItemIndex}, status={Status.Text}";
+                engine.Pause();
+                File.WriteAllText(Path.Combine(test,"passed.txt"),report);
             }
             if(extra.art is {Length:>0} bytes){
                 using var stream=new InMemoryRandomAccessStream();
@@ -314,14 +323,14 @@ public sealed partial class MainWindow : Window {
     static FontFamily HindiFont()=>new FontFamily("ms-appx:///Fonts/NotoSansDevanagari-Regular.ttf#Noto Sans Devanagari, Nirmala UI, Mangal, Segoe UI");
     void EmptyLyrics(){
         Lines.Children.Clear();lines.Clear();focus=-1;SourceText.Text="Lyrics";
-        Lines.Children.Add(new TextBlock{Text="Open a .lrc file or put it next to the song with the same name.",TextWrapping=TextWrapping.Wrap,Opacity=.64,FontSize=17});
+        Lines.Children.Add(new TextBlock{Foreground=new SolidColorBrush(Microsoft.UI.Colors.White),Text="Open a .lrc file or put it next to the song with the same name.",TextWrapping=TextWrapping.Wrap,Opacity=.64,FontSize=17});
     }
     void Render(string text,string from){
         lines=Lyrics.Parse(text);Lines.Children.Clear();focus=-1;
         bool synced=lines.Count>0&&lines[0].At!=double.MaxValue;
         SourceText.Text=(synced?"Synced":"Plain")+" · "+from;
         foreach(var l in lines){
-            var block=new TextBlock{Text=l.Text,TextWrapping=TextWrapping.Wrap,FontSize=synced?23:18,FontWeight=synced?FontWeights.Bold:FontWeights.Normal,Opacity=synced?.53:.9};
+            var block=new TextBlock{Foreground=new SolidColorBrush(Microsoft.UI.Colors.White),Text=l.Text,TextWrapping=TextWrapping.Wrap,FontSize=synced?23:18,FontWeight=synced?FontWeights.Bold:FontWeights.Normal,Opacity=synced?.53:.9};
             if(l.Text.Any(c=>c>='\u0900'&&c<='\u097f'))block.FontFamily=HindiFont();
             if(synced){block.Tapped+=(_,_)=>SeekTo(l.At);ToolTipService.SetToolTip(block,Time(l.At));}
             Lines.Children.Add(block);
