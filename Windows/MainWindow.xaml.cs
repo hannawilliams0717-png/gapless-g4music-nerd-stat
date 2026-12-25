@@ -210,6 +210,12 @@ public sealed partial class MainWindow : Window {
     }
     void ChooseSong(object sender,ItemClickEventArgs e){Build(visible,visible.IndexOf((Track)e.ClickedItem),true);if(Root.ActualWidth<710){LibraryToggle.IsChecked=LyricsToggle.IsChecked=false;Layout();}}
     void PlayAll(object sender,RoutedEventArgs e)=>Build(visible,0,true);
+    async void ReportPlaybackError(string reason){
+        try{
+            var devices=await DeviceInformation.FindAllAsync(DeviceClass.AudioRender);
+            if(!closed)Message(devices.Count==0?"No audio output detected. Connect speakers or headphones, then select the track again.":"Unable to play track. "+reason);
+        }catch{if(!closed)Message(reason);}
+    }
     async void BindLocalFile(MediaBinder sender,MediaBindingEventArgs args){
         var token=args.GetDeferral();
         try {
@@ -226,7 +232,8 @@ public sealed partial class MainWindow : Window {
             var list=new MediaPlaybackList();
             list.ItemFailed+=(_,e)=>DispatcherQueue.TryEnqueue(()=>{
                 string reason=e.Error.ErrorCode+" "+e.Error.ExtendedError?.Message;
-                TraceTest(reason);if(queue==list)Message("Unable to play track. "+reason);
+                TraceTest(reason);
+                if(queue==list)ReportPlaybackError(reason);
             });
             foreach(var song in songs){
                 // Resolve local files as Windows storage items on demand.
@@ -286,14 +293,9 @@ public sealed partial class MainWindow : Window {
             if(test!=null && t.Title=="01" && !testing){
                 testing=true;
                 try { await CheckLayout(); } catch(Exception ex) { Debug.WriteLine(ex); }
-                if(Cover.Source==null||order.Count!=2||queue.Items.Count!=2||lines.Count!=2||lines[1].At!=.5||!lines[0].Text.Contains("हिंदी")||t.Hz!=8000)throw new Exception($"Check failed {order.Count} {lines.Count} {t.Hz}");
+                if(Cover.Source==null||order.Count!=2||queue.Items.Count!=2||lines.Count!=2||lines[1].At!=.5||!lines[0].Text.Contains("हिंदी")||t.Hz!=44100)throw new Exception($"Check failed {order.Count} {lines.Count} {t.Hz}");
                 var outputs=await DeviceInformation.FindAllAsync(DeviceClass.AudioRender);
                 TraceTest($"Audio endpoints: {outputs.Count}");
-                try{
-                    var local=await Windows.Storage.StorageFile.GetFileFromPathAsync(t.Path);
-                    var clip=await Windows.Media.Editing.BackgroundAudioTrack.CreateFromFileAsync(local);
-                    TraceTest($"Windows media duration {clip.OriginalDuration.TotalSeconds}s");
-                } catch(Exception ex){TraceTest("Media probe: "+ex.Message);}
                 engine.Play();
                 double maxPosition=0;
                 for(int attempt=0;attempt<80;attempt++){
@@ -301,11 +303,40 @@ public sealed partial class MainWindow : Window {
                     maxPosition=Math.Max(maxPosition,engine.PlaybackSession.Position.TotalSeconds);
                     if(queue.CurrentItemIndex==1 && maxPosition>0)break;
                 }
-                var report=$"Two WAV items queued, 8 kHz metadata, Hindi LRC and 500 ms timestamp verified. Playback: {engine.PlaybackSession.PlaybackState}, position={maxPosition}, item={queue.CurrentItemIndex}, status={Status.Text} {string.Join(" / ",trace)}";
+                if(outputs.Count>0 && (maxPosition==0 || queue.CurrentItemIndex!=1))
+                    throw new Exception("Playback failed: "+string.Join(" / ",trace));
+                await VerifyDecode();
+                var report=$"Two WAV items queued, 44.1 kHz metadata, Hindi LRC and 500 ms timestamp verified. Playback: {engine.PlaybackSession.PlaybackState}, position={maxPosition}, item={queue.CurrentItemIndex}, status={Status.Text} {string.Join(" / ",trace)}";
                 engine.Pause();
                 File.WriteAllText(Path.Combine(test,"passed.txt"),report);
             }
         }catch(Exception ex){if(v==revision)Fail(ex);}
+    }
+    async Task VerifyDecode(){
+        // On headless Windows machines verify PCM through Media Foundation
+        // independently of the real-time output device.
+        foreach(var track in order){
+            var file=await Windows.Storage.StorageFile.GetFileFromPathAsync(track.Path);
+            using var input=await file.OpenReadAsync();
+            using var output=new InMemoryRandomAccessStream();
+            var profile=Windows.Media.MediaProperties.MediaEncodingProfile.CreateWav(
+                Windows.Media.MediaProperties.AudioEncodingQuality.High);
+            profile.Audio.SampleRate=48000;
+            profile.Audio.ChannelCount=2;
+            profile.Audio.BitsPerSample=16;
+            var converter=new Windows.Media.Transcoding.MediaTranscoder { AlwaysReencode=true };
+            var result=await converter.PrepareStreamTranscodeAsync(input,output,profile);
+            if(!result.CanTranscode) throw new Exception("Decode: "+result.FailureReason);
+            await result.TranscodeAsync();
+            output.Seek(0);
+            using var pcm=new MemoryStream();
+            await output.AsStreamForRead().CopyToAsync(pcm);
+            var bytes=pcm.ToArray();
+            int data=bytes.AsSpan().IndexOf("data"u8)+8;
+            if(data<8 || bytes.Length-data<190000 || !bytes.Skip(data).Any(x=>x!=0))
+                throw new Exception("No decoded audio in "+track.Title);
+            TraceTest($"Windows decoded {track.Title}: {bytes.Length-data} PCM bytes");
+        }
     }
     async Task CheckLayout(){
         await Task.Delay(750);

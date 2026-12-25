@@ -39,8 +39,11 @@ jobs:
           mkdir $dir
           Get-Service Audiosrv,AudioEndpointBuilder | Format-Table Name,Status
           Start-Service Audiosrv -ErrorAction Continue
-          $wav = [byte[]]::new(16044)
-          [Convert]::FromHexString('52494646A43E000057415645666D74201000000001000100401F0000803E00000200100064617461803E0000').CopyTo($wav,0)
+          $wav = [byte[]]::new(176444)
+          [Convert]::FromHexString('5249464634b1020057415645666d7420100000000100020044ac000010b10200040010006461746110b10200').CopyTo($wav,0)
+          # A single signed pulse in each channel makes the offline decode measurable.
+          $wav[445]=32
+          $wav[447]=32
           [IO.File]::WriteAllBytes("$dir\01.WAV",$wav)
           [IO.File]::WriteAllBytes("$dir\02.wav",$wav)
           Set-Content "$dir\01.lrc" "[00:00.00]हिंदी संगीत","[00:00.50]Second line"
