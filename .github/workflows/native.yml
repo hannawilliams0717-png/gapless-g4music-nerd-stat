@@ -1,0 +1,60 @@
+name: Native Windows player
+on:
+  push:
+    branches: [ windows-native ]
+    paths: [ 'Windows/**', '.github/workflows/native.yml' ]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Prepare application resources
+        run: |
+          mkdir Windows/Fonts
+          $url='https://raw.githubusercontent.com/notofonts/noto-fonts/ffebf8c1ee449e544955a7e813c54f9b73848eac'
+          foreach ($weight in 'Regular','Bold') {
+            $f = "NotoSansDevanagari-$weight.ttf"
+            Invoke-WebRequest "$url/hinted/ttf/NotoSansDevanagari/$f" -OutFile "Windows/Fonts/$f"
+          }
+          Invoke-WebRequest "$url/LICENSE" -OutFile Windows/Fonts/OFL.txt
+          magick -background none data/icons/hicolor/scalable/apps/app.svg -define icon:auto-resize=128,64,48,32,16 Windows/Gapless.ico
+      - name: Publish self-contained x64
+        run: |
+          dotnet publish Windows/Gapless.csproj -c Release -r win-x64 -p:Platform=x64 --self-contained true -o player
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Copy-Item Windows/Gapless.ico, COPYING, Windows/README.md player
+      - name: Check launch, import, stats, queue and timed lyrics
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'Test Music'
+          mkdir $dir
+          $wav = [byte[]]::new(16044)
+          [Convert]::FromHexString('52494646A43E000057415645666D74201000000001000100401F0000803E00000200100064617461803E0000').CopyTo($wav,0)
+          [IO.File]::WriteAllBytes("$dir\01.WAV",$wav)
+          [IO.File]::WriteAllBytes("$dir\02.wav",$wav)
+          Set-Content "$dir\01.lrc" "[00:00.00]हिंदी संगीत","[00:00.50]Second line"
+          $env:GAPLESS_CHECK=$dir
+          $p=Start-Process .\player\Gapless.exe -PassThru
+          try {
+            for ($i=0; $i -lt 45; $i++) {
+              Start-Sleep 1
+              if ($p.HasExited) { throw "Player exited $($p.ExitCode)" }
+              if (Test-Path "$dir\passed.txt") { break }
+            }
+            $p.Refresh()
+            Get-Content "$dir\passed.txt" -ErrorAction Stop
+            if (!$p.Responding -or !$p.MainWindowHandle) { throw "No responsive window" }
+          } finally {
+            if (!$p.HasExited) { $p.Kill(); $p.WaitForExit() }
+            if (Test-Path "$env:TEMP\Gapless-error.txt") { Get-Content "$env:TEMP\Gapless-error.txt" }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Gapless-Native-Windows-x64
+          path: player/
+          if-no-files-found: error
