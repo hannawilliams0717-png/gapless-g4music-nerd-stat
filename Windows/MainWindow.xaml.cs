@@ -210,6 +210,16 @@ public sealed partial class MainWindow : Window {
     }
     void ChooseSong(object sender,ItemClickEventArgs e){Build(visible,visible.IndexOf((Track)e.ClickedItem),true);if(Root.ActualWidth<710){LibraryToggle.IsChecked=LyricsToggle.IsChecked=false;Layout();}}
     void PlayAll(object sender,RoutedEventArgs e)=>Build(visible,0,true);
+    async void BindLocalFile(MediaBinder sender,MediaBindingEventArgs args){
+        var token=args.GetDeferral();
+        try {
+            var file=await Windows.Storage.StorageFile.GetFileFromPathAsync(sender.Token);
+            args.SetStorageFile(file);
+            TraceTest("Storage file bound");
+        } catch(Exception ex){
+            DispatcherQueue.TryEnqueue(()=>Message("Could not open local audio. "+ex.Message));
+        } finally {token.Complete();}
+    }
     void Build(List<Track> songs,int index,bool play){
         if(songs.Count==0||index<0)return;
         try{
@@ -219,7 +229,10 @@ public sealed partial class MainWindow : Window {
                 TraceTest(reason);if(queue==list)Message("Unable to play track. "+reason);
             });
             foreach(var song in songs){
-                var source=MediaSource.CreateFromUri(new Uri(song.Path));
+                // Resolve local files as Windows storage items on demand.
+                var binder=new MediaBinder { Token=song.Path };
+                binder.Binding+=BindLocalFile;
+                var source=MediaSource.CreateFromMediaBinder(binder);
                 source.CustomProperties["path"]=song.Path;
                 var item=new MediaPlaybackItem(source);
                 var props=item.GetDisplayProperties();props.Type=Windows.Media.MediaPlaybackType.Music;
@@ -276,6 +289,11 @@ public sealed partial class MainWindow : Window {
                 if(Cover.Source==null||order.Count!=2||queue.Items.Count!=2||lines.Count!=2||lines[1].At!=.5||!lines[0].Text.Contains("हिंदी")||t.Hz!=8000)throw new Exception($"Check failed {order.Count} {lines.Count} {t.Hz}");
                 var outputs=await DeviceInformation.FindAllAsync(DeviceClass.AudioRender);
                 TraceTest($"Audio endpoints: {outputs.Count}");
+                try{
+                    var local=await Windows.Storage.StorageFile.GetFileFromPathAsync(t.Path);
+                    var clip=await Windows.Media.Editing.BackgroundAudioTrack.CreateFromFileAsync(local);
+                    TraceTest($"Windows media duration {clip.OriginalDuration.TotalSeconds}s");
+                } catch(Exception ex){TraceTest("Media probe: "+ex.Message);}
                 engine.Play();
                 double maxPosition=0;
                 for(int attempt=0;attempt<80;attempt++){
