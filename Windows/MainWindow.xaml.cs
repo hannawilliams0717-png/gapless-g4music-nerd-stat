@@ -22,7 +22,9 @@ public sealed partial class MainWindow : Window {
     static readonly string? test=Environment.GetEnvironmentVariable("GAPLESS_CHECK");
     static readonly string home=test??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"GaplessNative");
     static readonly string[] formats=[".mp3",".flac",".wav",".m4a",".aac",".wma",".ogg",".opus",".alac",".aif",".aiff",".mka",".mp4"];
-    readonly MediaPlayer engine=new();
+    readonly MediaPlayer engine=new(){AutoPlay=false};
+    readonly System.Collections.Concurrent.ConcurrentQueue<string> trace=new();
+    void TraceTest(string text){if(test!=null)trace.Enqueue(text);}
     MediaPlaybackList queue=new();
     List<Track> library=new(), visible=new(), order=new();
     Prefs cfg=new();
@@ -32,6 +34,7 @@ public sealed partial class MainWindow : Window {
     Track? current;
     List<Line> lines=new();
     int focus=-1, scan, revision;
+    bool testing;
     bool ready, moving, closed;
     double restore;
     nint Handle=>WinRT.Interop.WindowNative.GetWindowHandle(this);
@@ -48,6 +51,9 @@ public sealed partial class MainWindow : Window {
         LibraryToggle.IsChecked=false;
         ready=true;
         ApplyVolume();
+        engine.MediaEnded+=(_,_)=>TraceTest("end");
+        engine.PlaybackSession.PlaybackStateChanged+=(s,_)=>TraceTest(s.PlaybackState.ToString());
+        engine.MediaFailed+=(_,e)=>TraceTest(e.Error+" "+e.ErrorMessage);
         engine.MediaFailed+=(_,e)=>DispatcherQueue.TryEnqueue(()=>Message("Playback failed. "+e.ErrorMessage));
         engine.MediaOpened+=(_,_)=>DispatcherQueue.TryEnqueue(()=>{
             if(restore>0){SeekTo(restore);restore=0;}
@@ -208,6 +214,10 @@ public sealed partial class MainWindow : Window {
         if(songs.Count==0||index<0)return;
         try{
             var list=new MediaPlaybackList();
+            list.ItemFailed+=(_,e)=>DispatcherQueue.TryEnqueue(()=>{
+                string reason=e.Error.ErrorCode+" "+e.Error.ExtendedError?.Message;
+                TraceTest(reason);if(queue==list)Message("Unable to play track. "+reason);
+            });
             foreach(var song in songs){
                 var source=MediaSource.CreateFromUri(new Uri(song.Path));
                 source.CustomProperties["path"]=song.Path;
@@ -221,6 +231,7 @@ public sealed partial class MainWindow : Window {
             list.AutoRepeatEnabled=Repeat.IsChecked==true;
             list.ShuffleEnabled=Shuffle.IsChecked==true;
             list.CurrentItemChanged+=(sender,args)=>DispatcherQueue.TryEnqueue(()=>{
+                TraceTest($"Track {sender.CurrentItemIndex} ({args.Reason})");
                 if(closed||queue!=sender||sender.CurrentItem==null)return;
                 var pos=sender.Items.IndexOf(sender.CurrentItem);
                 if(pos>=0 && pos<order.Count && current!=order[pos])Display(order[pos]);
@@ -259,17 +270,20 @@ public sealed partial class MainWindow : Window {
                 using(var dest=thumb.PixelBuffer.AsStream())dest.Write(pixels.DetachPixelData());
                 thumb.Invalidate();if(v==revision)Backdrop.Source=thumb;
             }
-            if(test!=null && t.Title=="01"){
+            if(test!=null && t.Title=="01" && !testing){
+                testing=true;
                 try { await CheckLayout(); } catch(Exception ex) { Debug.WriteLine(ex); }
                 if(Cover.Source==null||order.Count!=2||queue.Items.Count!=2||lines.Count!=2||lines[1].At!=.5||!lines[0].Text.Contains("हिंदी")||t.Hz!=8000)throw new Exception($"Check failed {order.Count} {lines.Count} {t.Hz}");
+                var outputs=await DeviceInformation.FindAllAsync(DeviceClass.AudioRender);
+                TraceTest($"Audio endpoints: {outputs.Count}");
                 engine.Play();
                 double maxPosition=0;
-                for(int attempt=0;attempt<40;attempt++){
+                for(int attempt=0;attempt<80;attempt++){
                     await Task.Delay(100);
                     maxPosition=Math.Max(maxPosition,engine.PlaybackSession.Position.TotalSeconds);
                     if(queue.CurrentItemIndex==1 && maxPosition>0)break;
                 }
-                var report=$"Two WAV items queued, 8 kHz metadata, Hindi LRC and 500 ms timestamp verified. Playback: {engine.PlaybackSession.PlaybackState}, position={maxPosition}, item={queue.CurrentItemIndex}, status={Status.Text}";
+                var report=$"Two WAV items queued, 8 kHz metadata, Hindi LRC and 500 ms timestamp verified. Playback: {engine.PlaybackSession.PlaybackState}, position={maxPosition}, item={queue.CurrentItemIndex}, status={Status.Text} {string.Join(" / ",trace)}";
                 engine.Pause();
                 File.WriteAllText(Path.Combine(test,"passed.txt"),report);
             }

@@ -37,6 +37,8 @@ jobs:
         run: |
           $dir = Join-Path $env:RUNNER_TEMP 'Test Music'
           mkdir $dir
+          Get-Service Audiosrv,AudioEndpointBuilder | Format-Table Name,Status
+          Start-Service Audiosrv -ErrorAction Continue
           $wav = [byte[]]::new(16044)
           [Convert]::FromHexString('52494646A43E000057415645666D74201000000001000100401F0000803E00000200100064617461803E0000').CopyTo($wav,0)
           [IO.File]::WriteAllBytes("$dir\01.WAV",$wav)
