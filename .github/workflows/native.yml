@@ -24,9 +24,9 @@ jobs:
           $url='https://raw.githubusercontent.com/notofonts/noto-fonts/ffebf8c1ee449e544955a7e813c54f9b73848eac'
           foreach ($weight in 'Regular','Bold') {
             $f = "NotoSansDevanagari-$weight.ttf"
-            Invoke-WebRequest "$url/hinted/ttf/NotoSansDevanagari/$f" -OutFile "Windows/Fonts/$f"
+            Invoke-WebRequest -MaximumRetryCount 6 -RetryIntervalSec 4 "$url/hinted/ttf/NotoSansDevanagari/$f" -OutFile "Windows/Fonts/$f"
           }
-          Invoke-WebRequest "$url/LICENSE" -OutFile Windows/Fonts/OFL.txt
+          Invoke-WebRequest -MaximumRetryCount 6 -RetryIntervalSec 4 "$url/LICENSE" -OutFile Windows/Fonts/OFL.txt
           magick -background none data/icons/hicolor/scalable/apps/app.svg -define icon:auto-resize=128,64,48,32,16 Windows/Gapless.ico
       - name: Publish self-contained x64
         run: |

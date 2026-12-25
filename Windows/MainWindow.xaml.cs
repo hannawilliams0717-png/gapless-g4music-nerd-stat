@@ -244,20 +244,6 @@ public sealed partial class MainWindow : Window {
             if(File.Exists(side)){text=await File.ReadAllTextAsync(side);from="LRC";}
             if(v!=revision)return;
             if(string.IsNullOrWhiteSpace(text))EmptyLyrics();else Render(text,from);
-            if(test!=null && t.Title=="01"){
-                try { await CheckLayout(); } catch(Exception ex) { Debug.WriteLine(ex); }
-                if(order.Count!=2||queue.Items.Count!=2||lines.Count!=2||lines[1].At!=.5||!lines[0].Text.Contains("हिंदी")||t.Hz!=8000)throw new Exception($"Check failed {order.Count} {lines.Count} {t.Hz}");
-                engine.Play();
-                double maxPosition=0;
-                for(int attempt=0;attempt<40;attempt++){
-                    await Task.Delay(100);
-                    maxPosition=Math.Max(maxPosition,engine.PlaybackSession.Position.TotalSeconds);
-                    if(queue.CurrentItemIndex==1 && maxPosition>0)break;
-                }
-                var report=$"Two WAV items queued, 8 kHz metadata, Hindi LRC and 500 ms timestamp verified. Playback: {engine.PlaybackSession.PlaybackState}, position={maxPosition}, item={queue.CurrentItemIndex}, status={Status.Text}";
-                engine.Pause();
-                File.WriteAllText(Path.Combine(test,"passed.txt"),report);
-            }
             if(extra.art is {Length:>0} bytes){
                 using var stream=new InMemoryRandomAccessStream();
                 await stream.WriteAsync(bytes.AsBuffer());stream.Seek(0);
@@ -272,6 +258,20 @@ public sealed partial class MainWindow : Window {
                 var thumb=new WriteableBitmap(8,8);
                 using(var dest=thumb.PixelBuffer.AsStream())dest.Write(pixels.DetachPixelData());
                 thumb.Invalidate();if(v==revision)Backdrop.Source=thumb;
+            }
+            if(test!=null && t.Title=="01"){
+                try { await CheckLayout(); } catch(Exception ex) { Debug.WriteLine(ex); }
+                if(Cover.Source==null||order.Count!=2||queue.Items.Count!=2||lines.Count!=2||lines[1].At!=.5||!lines[0].Text.Contains("हिंदी")||t.Hz!=8000)throw new Exception($"Check failed {order.Count} {lines.Count} {t.Hz}");
+                engine.Play();
+                double maxPosition=0;
+                for(int attempt=0;attempt<40;attempt++){
+                    await Task.Delay(100);
+                    maxPosition=Math.Max(maxPosition,engine.PlaybackSession.Position.TotalSeconds);
+                    if(queue.CurrentItemIndex==1 && maxPosition>0)break;
+                }
+                var report=$"Two WAV items queued, 8 kHz metadata, Hindi LRC and 500 ms timestamp verified. Playback: {engine.PlaybackSession.PlaybackState}, position={maxPosition}, item={queue.CurrentItemIndex}, status={Status.Text}";
+                engine.Pause();
+                File.WriteAllText(Path.Combine(test,"passed.txt"),report);
             }
         }catch(Exception ex){if(v==revision)Fail(ex);}
     }
