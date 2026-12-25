@@ -7,7 +7,7 @@ public partial class App : Application {
         UnhandledException += (_,e) => File.WriteAllText(Path.Combine(Path.GetTempPath(),"Gapless-error.txt"),e.Exception.ToString());
     }
     protected override void OnLaunched(LaunchActivatedEventArgs args) {
-        window = new MainWindow();
+        try { window = new MainWindow(); } catch(Exception ex) { File.WriteAllText(Path.Combine(Path.GetTempPath(),"Gapless-error.txt"),ex.ToString()); throw; }
         window.Activate();
     }
 }

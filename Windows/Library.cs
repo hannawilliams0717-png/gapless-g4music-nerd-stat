@@ -7,6 +7,7 @@ record Track(string Path, string Title, string Artist, string Album, uint Disc, 
     public string Technical => string.Join("   ·   ", new[]{Format, Bits>0?$"{Bits}-bit":null,
         Hz>0?$"{Hz/1000.0:0.###} kHz":null, Format is "FLAC" or "WAV" or "AIFF" or "ALAC" ? "Lossless":null}.Where(x=>x!=null));
     public string Details => string.Join("   ·   ",new[]{Rate>0?$"{Rate:N0} kbps":null,Channels switch {1=>"Mono",2=>"Stereo",>2=>$"{Channels} ch",_=>null},$"{Size/1048576.0:F1} MB"}.Where(x=>x!=null));
+    public string ListLabel => Title+"  •  "+Artist;
     public string Caption => Artist+"   ·   "+Album;
     public override string ToString() => Title+"  —  "+Artist;
     public static Track Read(FileInfo f) {

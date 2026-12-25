@@ -36,7 +36,7 @@ public sealed partial class MainWindow : Window {
     double restore;
     nint Handle=>WinRT.Interop.WindowNative.GetWindowHandle(this);
     public MainWindow() {
-        InitializeComponent();
+        BuildView();
         Directory.CreateDirectory(home);
         AppWindow.Resize(new Windows.Graphics.SizeInt32(1080,800));
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory,"Gapless.ico"));
