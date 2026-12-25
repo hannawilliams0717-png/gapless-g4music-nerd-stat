@@ -14,6 +14,10 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 8.0.x
+      - uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: gapless-native-nuget-v1
       - name: Prepare application resources
         run: |
           mkdir Windows/Fonts

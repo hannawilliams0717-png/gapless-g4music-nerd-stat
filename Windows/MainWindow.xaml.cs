@@ -15,7 +15,7 @@ using Windows.Graphics.Imaging;
 using System.Text.Json;
 using System.Diagnostics;
 using System.Runtime.InteropServices.WindowsRuntime;
-using Windows.System;
+using VirtualKey = Windows.System.VirtualKey;
 using Microsoft.UI.Text;
 
 namespace Gapless;
@@ -90,7 +90,7 @@ public sealed partial class MainWindow : Window {
         bool shelf=LibraryToggle.IsChecked==true, words=LyricsToggle.IsChecked==true;
         double w=Root.ActualWidth,h=Root.ActualHeight;
         if(shelf && w<1000)words=false;
-        if(w<710 && !shelf && !words)words=false;
+        if(w<710 && current==null)words=false;
         bool player=w>=710||(!shelf&&!words);
         Shelf.Visibility=shelf?Visibility.Visible:Visibility.Collapsed;
         Words.Visibility=words?Visibility.Visible:Visibility.Collapsed;
