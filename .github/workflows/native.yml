@@ -59,6 +59,10 @@ jobs:
           }
       - uses: actions/upload-artifact@v4
         with:
+          name: Window-check
+          path: ${{ runner.temp }}/Test Music/window.png
+      - uses: actions/upload-artifact@v4
+        with:
           name: Gapless-Native-Windows-x64
           path: player/
           if-no-files-found: error

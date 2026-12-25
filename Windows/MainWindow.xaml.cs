@@ -7,7 +7,6 @@ using Microsoft.UI.Xaml.Media.Imaging;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Media.Core;
 using Windows.Media.Playback;
-using Windows.Storage;
 using Windows.Storage.Pickers;
 using Windows.Storage.Streams;
 using Windows.Devices.Enumeration;
@@ -246,6 +245,7 @@ public sealed partial class MainWindow : Window {
             if(v!=revision)return;
             if(string.IsNullOrWhiteSpace(text))EmptyLyrics();else Render(text,from);
             if(test!=null){
+                try { await CheckLayout(); } catch(Exception ex) { Debug.WriteLine(ex); }
                 if(order.Count!=2||queue.Items.Count!=2||lines.Count!=2||lines[1].At!=.5||!lines[0].Text.Contains("हिंदी")||t.Hz!=8000)throw new Exception($"Check failed {order.Count} {lines.Count} {t.Hz}");
                 File.WriteAllText(Path.Combine(test,"passed.txt"),"Two WAV items queued, 8 kHz metadata, Hindi LRC and 500 ms timestamp verified.");
             }
@@ -265,6 +265,20 @@ public sealed partial class MainWindow : Window {
                 thumb.Invalidate();if(v==revision)Backdrop.Source=thumb;
             }
         }catch(Exception ex){if(v==revision)Fail(ex);}
+    }
+    async Task CheckLayout(){
+        await Task.Delay(750);
+        Root.UpdateLayout();
+        var bitmap=new RenderTargetBitmap();
+        await bitmap.RenderAsync(Root);
+        var pixels=await bitmap.GetPixelsAsync();
+        using var memory=new InMemoryRandomAccessStream();
+        var encoder=await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId,memory);
+        encoder.SetPixelData(BitmapPixelFormat.Bgra8,BitmapAlphaMode.Premultiplied,(uint)bitmap.PixelWidth,(uint)bitmap.PixelHeight,96,96,pixels.ToArray());
+        await encoder.FlushAsync();
+        memory.Seek(0);
+        using var file=File.Create(Path.Combine(test!,"window.png"));
+        await memory.AsStreamForRead().CopyToAsync(file);
     }
     void PlayPause(object s,RoutedEventArgs e){
         if(current==null){ChooseFolder(s,e);return;}
